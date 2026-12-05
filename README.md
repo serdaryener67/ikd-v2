@@ -35,6 +35,6 @@ Aynı pipeline: GitHub Pages adresi → PWABuilder → imzalı APK.
 
 ## Güncelleme kuralı
 
-Her dosya değişikliğinde `sw.js` içindeki `CACHE_NAME` bir artar. Şu an: `ikd-v2-1`.
+Her dosya değişikliğinde `sw.js` içindeki `CACHE_NAME` bir artar. Şu an: `ikd-v2-3`.
 
 Yeni repo (ör. `ikd-v2`) olarak da yüklenebilir: aynı GitHub hesabındaki tüm Pages siteleri aynı tarayıcı verisini paylaşır, ayırmaların orada da görünür.

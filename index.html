@@ -119,7 +119,10 @@ button,input,select{font:inherit;color:inherit}
 .hub.big{position:fixed;inset:0;z-index:40;height:auto;border-radius:0;border:0}
 .lbls{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .cl,.ul{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
-.cl{opacity:0}
+.cl{opacity:0;pointer-events:auto;cursor:pointer;font:inherit}
+.cl.on{border-color:#ffc94d;box-shadow:0 0 14px rgba(255,201,77,.45)}
+.focus{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 14px;border-radius:999px;background:rgba(10,10,20,.78);border:1px solid #ffc94d;font-size:14px;white-space:nowrap}
+.focus button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
 .cl{display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 24%,var(--bg));border:1px solid var(--c);font-size:13px;font-weight:600;color:var(--ink);z-index:2}
 .cl i{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .cl b{font-family:'Space Grotesk',sans-serif}
@@ -224,6 +227,7 @@ body{display:flex;flex-direction:column}
       <button type="button" id="zForm" aria-label="Biçim değiştir"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 4c5 0 6 6 8 6s3-6 8-6M2 16c5 0 6-6 8-6s3 6 8 6"/></svg><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 2c0 5 6 6 6 8s-6 3-6 8M16 2c0 5-6 6-6 8s6 3 6 8"/></svg><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 18C10 11 6 6 2 5M10 18c0-7 4-12 8-13M10 18V3"/></svg></button>
       <button type="button" id="zBig" aria-label="Ağı büyüt" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"/></svg></button>
     </div>
+    <div class="focus" id="focus" hidden><span>Odak: <b id="focusName"></b></span><button type="button" id="bUnfocus">Kapat</button></div>
     <div class="peek" id="peek" hidden></div>
   </div>
 <section id="vSort" class="view sortv">
@@ -510,18 +514,19 @@ function initGL(){
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(45, 1, .1, 1200);
     U = { uT:{value:0}, uSpin:{value:0}, uWave:{value:RM ? 0 : 1.5}, uFrom:{value:1}, uTo:{value:1}, uMP:{value:1},
-      uPR:{value:DPR}, uH:{value:400}, uZ:{value:120}, uZoom:{value:1}, uFocusD:{value:120}, uLineA:{value:.22} };
+      uPR:{value:DPR}, uH:{value:400}, uZ:{value:120}, uZoom:{value:1}, uFocusD:{value:120}, uLineA:{value:.22}, uFocus:{value:-1} };
     form = S.form != null ? S.form : (hub.clientWidth < hub.clientHeight * 1.2 ? 1 : 0);
     U.uFrom.value = U.uTo.value = form; tilt = [...TILT[form]];
     background();
     net = new THREE.Group(); scene.add(net);
     lineMat = new THREE.ShaderMaterial({ uniforms:U, transparent:true, depthWrite:false, blending:THREE.NormalBlending,
-      vertexShader:`attribute vec4 aA; attribute vec4 aB; attribute float aT; attribute vec3 aC; uniform float uLineA;
+      vertexShader:`attribute vec4 aA; attribute vec4 aB; attribute float aT; attribute vec3 aC; uniform float uLineA; uniform float uFocus;
         varying vec3 vC; varying float vA; varying float vU; varying float vSd; ${STRAND}
         void main(){ vec3 p = strandPos(aT, aA, aB, 0., 0.); gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
           float u = abs(aT*2. - 1.); vU = u; vSd = aB.z;
           vC = mix(aC*.9, vec3(1.,.79,.58), pow(1. - u, 4.)*.25);
-          vA = uLineA*mix(.07, 1., smoothstep(.04, .55, u)); }`,
+          bool hit = abs(aB.w - uFocus) < .5; float fb = uFocus < 0. ? 1. : (hit ? 2.6 : .025);   // odakta sadece o demet görünür
+          vA = uLineA*fb*mix(.07, 1., smoothstep(.04, .55, u)); }`,
       // iplik içinde akan ışık: düğümden uca kayan parlak baş + kısa kuyruk
       fragmentShader:`uniform float uT; varying vec3 vC; varying float vA; varying float vU; varying float vSd;
         void main(){ float sp = .16 + fract(vSd*5.3)*.26; float ph = fract(vU*1.3 - uT*sp + vSd*3.);
@@ -529,12 +534,13 @@ function initGL(){
           gl_FragColor = vec4(mix(vC, vec3(1.,.9,.7), pl*.8), min(1., vA*(1. + pl*1.5))); }` });
     dotMat = new THREE.ShaderMaterial({ uniforms:U, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
       vertexShader:`attribute vec4 aA; attribute vec4 aB; attribute float aT; attribute vec3 aC; attribute float aSize; attribute float aAl; attribute float aSw; attribute float aEr; attribute float aBorn;
-        uniform float uPR; uniform float uH; uniform float uZ; uniform float uZoom; uniform float uFocusD; varying vec3 vC; varying float vA; varying float vBl; ${STRAND}
+        uniform float uPR; uniform float uH; uniform float uZ; uniform float uZoom; uniform float uFocusD; uniform float uFocus; varying vec3 vC; varying float vA; varying float vBl; ${STRAND}
         void main(){ vec3 p = strandPos(aT, aA, aB, aSw*uT, aEr); vec4 mv = modelViewMatrix*vec4(p,1.);
           float bl = clamp(abs(-mv.z - uFocusD)/(uZ*.45), 0., 1.); float age = uT - aBorn; float fl = (age >= 0. && age < 1.4) ? 1. - age/1.4 : 0.;
           float tw = .85 + .25*sin(uT*2.3 + aB.z*40. + aT*30.);
           gl_PointSize = aSize*tw*(1. + fl*3.)*uPR*(uH/800.)*(uZ*.72/-mv.z)*uZoom*(1. + bl*1.2); gl_Position = projectionMatrix*mv;
-          vC = aC + fl*.7; vA = aAl/(1. + bl*1.6); vBl = bl; }`,
+          bool hit = abs(aB.w - uFocus) < .5; float fb = uFocus < 0. ? 1. : (hit ? 1.5 : .05);
+          vC = aC + fl*.7; vA = aAl*fb/(1. + bl*1.6); vBl = bl; }`,
       fragmentShader:`varying vec3 vC; varying float vA; varying float vBl;
         void main(){ if (vA < .01) discard; float r = length(gl_PointCoord - .5); if (r > .5) discard; float halo = pow(1. - r*2., 2.2 - vBl); float core = smoothstep(.18, .0, r)*(1. - vBl*.8);
           gl_FragColor = vec4(vC*(.6 + core*.9), (halo*.75 + core)*vA); }` });
@@ -609,6 +615,7 @@ function buildSphere(){
   const list = netCats(), N = S.items.length, minW = Math.max(1, N * .015);
   const wsum = list.reduce((s, x) => s + x.n + minW, 0) || 1;
   catOrder = list.map(x => x.c.id);
+  const cols = list.map((x, i) => specCol(i, list.length)); netCol = {}; list.forEach((x, i) => netCol[x.c.id] = rgbHex(cols[i]));
   let a0 = 0;
   list.forEach(({c, n}, ci) => {
     const w = (n + minW) / wsum * Math.PI * 2, k = Math.max(24, Math.round(NSTR * (n + minW) / wsum));
@@ -623,7 +630,7 @@ function buildSphere(){
   // iplikler: indeksli çizgi parçaları (paylaşılan köşeler, daha az vertex işi)
   { const NS = strands.length, V = NS * (SEG + 1), A = new Float32Array(V * 4), B = new Float32Array(V * 4), T = new Float32Array(V), C = new Float32Array(V * 3), idx = new Uint32Array(NS * SEG * 2);
     let v = 0, q = 0;
-    strands.forEach(s => { const c = hexRgb(list[s.ci].c.color || GREY_HEX);
+    strands.forEach(s => { const c = cols[s.ci];
       for (let k = 0; k <= SEG; k++) { A.set(s.a, v * 4); B.set(s.b, v * 4); T[v] = k / SEG; C.set(c, v * 3); if (k < SEG) { idx[q++] = v; idx[q++] = v + 1; } v++; } });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(V * 3), 3));
@@ -632,7 +639,7 @@ function buildSphere(){
     lines = new THREE.LineSegments(g, lineMat); lines.frustumCulled = false; net.add(lines); }
   // uçlar: çoğu beyaz fiber ucu, bir kısmı kategori renginde iri nokta
   tips = dots(strands.length * 2);
-  strands.forEach((s, i) => [0, 1].forEach(e => { const big = rnd() < .14; setDot(tips, i * 2 + e, s, e, big ? hexRgb(list[s.ci].c.color || GREY_HEX) : WHITE, big ? 6 + rnd() * 4 : 2.2 + rnd() * 1.4, big ? .9 : .3); }));
+  strands.forEach((s, i) => [0, 1].forEach(e => { const big = rnd() < .14; setDot(tips, i * 2 + e, s, e, big ? cols[s.ci] : WHITE, big ? 6 + rnd() * 4 : 2.2 + rnd() * 1.4, big ? .9 : .3); }));
   dirty(tips);
   // kayıtlar: her kayıt bir altın nokta (ayrılmamışsa gizli)
   pIdx = new Map(); kItem = [];
@@ -647,8 +654,14 @@ function buildSphere(){
     pend.geometry.attributes.aSw.array[i] = (.3 + rnd() * .9) * (rnd() < .5 ? 1 : -1); pend.geometry.attributes.aEr.array[i] = .6 + Math.pow(rnd(), .6) * 4.5; }
   dirty(pend);
   comets = dots(MAXC * TRAIL);
-  layout(); resize();
+  setFocus(focusId); layout(); resize();
 }
+// Ağın renkleri: prototipteki tayf (camgöbeği → mavi → mor → pembe → turuncu → yeşil), kategori sayısına göre aradan örneklenir
+const SPECTRUM = ['#39d9ff','#4d8dff','#6f6bff','#a07bff','#c35bff','#e84fd6','#ff4f9a','#ff6a6a','#ff8a3d','#ffb43d','#9be15a','#2fe0c0'].map(hexRgb);
+let netCol = {};
+function specCol(i, n){ const x = i / Math.max(1, n) * SPECTRUM.length, a = Math.floor(x) % SPECTRUM.length, b = (a + 1) % SPECTRUM.length, f = x - Math.floor(x);
+  return [0, 1, 2].map(j => SPECTRUM[a][j] + (SPECTRUM[b][j] - SPECTRUM[a][j]) * f); }
+const rgbHex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 const jitK = k => fract(Math.sin(k * 12.9898 + 78.233) * 43758.5453);
 function schedRebuild(){ clearTimeout(rebuildT); rebuildT = setTimeout(buildSphere, 250); }
 // Kayıtlar değişince: bekleyen girdabı ve etiketleri güncelle; ağda olmayan kategori varsa ağı yeniden ör
@@ -685,6 +698,15 @@ function flashItem(it){   // dokunulan kaydın ışığı bir an parlar
   const A = beads.geometry.attributes; A.aBorn.array[k] = U.uT.value; A.aBorn.needsUpdate = true;
 }
 function pulse(){ pulseT = U ? U.uT.value : 0; }   // ayırınca ağ bir an dalgalanır
+// Odak: bir kategori seçilince sadece onun demeti ve ışıkları görünür, diğerleri söner
+let focusId = null;
+function setFocus(id){
+  focusId = id && catOrder.includes(id) ? id : null;
+  if (U) U.uFocus.value = focusId ? catOrder.indexOf(focusId) : -1;
+  for (const k in contEls) { contEls[k].classList.toggle('on', k === focusId); contEls[k].setAttribute('aria-pressed', k === focusId); }
+  $('focus').hidden = !focusId;
+  if (focusId) { const c = cat(focusId), p = c.parent ? cat(c.parent) : null; $('focusName').textContent = (p ? p.name + ' / ' : '') + c.name; }
+}
 function setGLTheme(){}   // ağın penceresi iki temada da karanlık: ışıklar ancak karanlıkta görünür
 function fitCam(){
   const asp = W / H, e = EXT[form];
@@ -698,7 +720,7 @@ function resize(){
   camera.aspect = W / H; camera.updateProjectionMatrix();
   U.uH.value = H;
   // küçük pencerede iplikler sıklaşır: şeffaflık alana göre ayarlanır
-  U.uLineA.value = (SMALLN ? .3 : .22) * Math.min(1, Math.max(.55, Math.sqrt(W * H / (1280 * 800))));
+  U.uLineA.value = SMALLN ? .3 : .22;   // prototipteki şeffaflık
 }
 function setZoom(z){
   zoom = Math.min(6, Math.max(1, z));
@@ -768,9 +790,10 @@ function syncCont(){
     const n = m[c.id] || 0; if (!n) return;
     live.add(c.id);
     let el = contEls[c.id];
-    if (!el) { el = document.createElement('div'); el.className = 'cl'; lblsEl.appendChild(el); contEls[c.id] = el; }
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'cl'; el.dataset.cid = c.id; lblsEl.appendChild(el); contEls[c.id] = el; }
+    el.classList.toggle('on', focusId === c.id); el.setAttribute('aria-pressed', focusId === c.id);
     const p = c.parent ? cat(c.parent) : null;
-    el.style.setProperty('--c', c.color);
+    el.style.setProperty('--c', netCol[c.id] || c.color);
     el.innerHTML = `<i></i>${esc(p ? p.name + '/' + c.name : c.name)}<b>${n}</b>`;
   });
   Object.keys(contEls).forEach(id => { if (!live.has(id)) { contEls[id].remove(); delete contEls[id]; } });
@@ -778,7 +801,7 @@ function syncCont(){
 function renderLabels(){
   frameN++;
   net.updateMatrixWorld();
-  const showCont = hub.classList.contains('big') || W >= 520;   // dar pencerede etiketler kalabalık yapar: sağdaki listede zaten var
+  const showCont = WIDE.matches || hub.classList.contains('big');   // telefonda küçük pencerede kalabalık yapar: büyütünce görünür
   for (const id in contEls) {
     const el = contEls[id];
     if (!showCont || !catRep[id]) { if (el.style.opacity !== '0') el.style.opacity = 0; continue; }
@@ -868,8 +891,9 @@ function pick(cx, cy){
     const [x, y] = proj(strandPosJS(A.aT.array[i], a, b, A.aSw.array[i] * U.uT.value, A.aEr.array[i], TMP)), d = (x - x0) ** 2 + (y - y0) ** 2;
     if (d < bd) { bd = d; best = pendList[i]; }
   }
-  if (!best) { peekEl.hidden = true; return; }
+  if (!best) { peekEl.hidden = true; if (focusId) setFocus(null); return; }
   showPeek(best);
+  if (best.c && focusId && focusId !== best.c) setFocus(best.c);
 }
 function showPeek(it){
   const c = it.c ? cat(it.c) : null, p = c && c.parent ? cat(c.parent) : null;
@@ -884,6 +908,8 @@ function showPeek(it){
   if (G && !RM) G.fromTo(peekEl, {y:-6, opacity:0}, {y:0, opacity:1, duration:.2});
   flashItem(it);
 }
+lblsEl.addEventListener('click', e => { const l = e.target.closest('.cl'); if (l) { setFocus(focusId === l.dataset.cid ? null : l.dataset.cid); return; } });
+$('bUnfocus').addEventListener('click', () => setFocus(null));
 lblsEl.addEventListener('click', e => { const b = e.target.closest('.ul'); if (b && kItem[b._k]) showPeek(kItem[b._k]); });
 peekEl.addEventListener('click', e => {
   const b = e.target.closest('[data-p]'); if (!b) return;
@@ -1403,6 +1429,7 @@ $('accList').addEventListener('click', e => { const b = e.target.closest('[data-
 dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
 addEventListener('keydown', e => {
   if (e.key === 'Escape' && !dlg.hidden) { closeDlg(); return; }
+  if (e.key === 'Escape' && focusId) { setFocus(null); return; }
   if (e.key === 'Escape' && hub.classList.contains('big')) { $('zBig').click(); return; }
   if (!dlg.hidden || $('vSort').hidden || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
