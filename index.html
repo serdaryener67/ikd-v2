@@ -129,10 +129,20 @@ button,input,select{font:inherit;color:inherit}
 .ul{visibility:hidden;pointer-events:auto;cursor:pointer;height:42px;padding:3px 8px;border:0;border-left:3px solid var(--c);border-radius:8px;background:color-mix(in srgb,var(--pan) 93%,transparent);color:var(--ink);font-size:13px;line-height:1.25;text-align:left;overflow:hidden;box-shadow:0 6px 16px -8px #000}
 .ul b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .ul span{display:block;color:var(--mute)}
+/* boyut tutamacı: bilgisayarda sağ kenar (genişlik), telefonda alt kenar (yükseklik) */
+.hub{height:var(--hubh,clamp(260px,40vh,420px))}
+.rs{position:absolute;z-index:5;left:0;right:0;bottom:0;height:18px;cursor:row-resize;touch-action:none;background:transparent;border:0;padding:0}
+.rs::after{content:'';position:absolute;left:50%;bottom:6px;width:56px;height:4px;transform:translateX(-50%);border-radius:4px;background:rgba(255,255,255,.28);transition:background .15s}
+.rs:hover::after,.rs:focus-visible::after,.rs.on::after{background:#ffc94d;box-shadow:0 0 10px rgba(255,201,77,.6)}
+.rs:focus-visible{outline:none}
+.hub.big .rs{display:none}
 .zoom{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;gap:6px;z-index:3}
 .zoom button{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--pan) 88%,transparent);border:1px solid var(--line);cursor:pointer;font-size:22px;line-height:1}
 .zoom button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
-#zCards[aria-pressed=true]{border-color:var(--line);color:inherit}
+#zCards[aria-pressed=true],#zSpin[aria-pressed=true]{border-color:var(--line);color:inherit}
+#zSpin .off,#zSpin[aria-pressed=false] .on{display:none}
+#zSpin[aria-pressed=false] .off{display:inline}
+#zSpin[aria-pressed=false]{border-color:var(--acc);color:var(--acc)}
 #zCards .off{display:none}
 #zCards[aria-pressed=false] .off{display:inline}
 #zCards[aria-pressed=false]{color:var(--mute)}
@@ -195,7 +205,10 @@ button,input,select{font:inherit;color:inherit}
 @media(min-width:1000px){
 html,body{overflow:hidden}
 body{display:flex;flex-direction:column}
-.app{flex:1;min-height:0;grid-template-columns:minmax(260px,1fr) minmax(0,2.4fr);padding:10px 16px}
+.app{flex:1;min-height:0;grid-template-columns:var(--hubw,minmax(260px,1fr)) minmax(0,2.4fr);padding:10px 16px}
+.zoom{right:20px}
+.rs{right:0;top:0;bottom:0;left:auto;width:14px;height:auto;cursor:col-resize}
+.rs::after{left:5px;top:50%;width:4px;height:56px;transform:translateY(-50%)}
 .hub{height:auto;min-height:0}
 .view{min-height:0;overflow:auto;overscroll-behavior:contain}
 .sortv{grid-template-columns:minmax(290px,340px) minmax(0,1fr);overflow:hidden}
@@ -229,9 +242,11 @@ body{display:flex;flex-direction:column}
       <button type="button" id="zIn" aria-label="Yakınlaştır">+</button>
       <button type="button" id="zOut" aria-label="Uzaklaştır">&minus;</button>
       <button type="button" id="zForm" aria-label="Biçim değiştir"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 4c5 0 6 6 8 6s3-6 8-6M2 16c5 0 6-6 8-6s3 6 8 6"/></svg><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 2c0 5 6 6 6 8s-6 3-6 8M16 2c0 5-6 6-6 8s6 3 6 8"/></svg><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 18C10 11 6 6 2 5M10 18c0-7 4-12 8-13M10 18V3"/></svg></button>
+      <button type="button" id="zSpin" aria-label="Dönüşü durdur" aria-pressed="true" title="Dönüş"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="on" d="M16 10a6 6 0 1 1-2-4.5"/><path class="on" d="M15 2.5v3.5h-3.5"/><g class="off"><rect x="5.5" y="5" width="3" height="10" rx="1"/><rect x="11.5" y="5" width="3" height="10" rx="1"/></g></svg></button>
       <button type="button" id="zCards" aria-label="Hesap kartlarını gizle" aria-pressed="true" title="Hesap kartları"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="11" height="7" rx="2"/><path d="M6.5 14.5h9a2 2 0 0 0 2-2V8"/><path class="off" d="M2 2l16 16"/></svg></button>
       <button type="button" id="zBig" aria-label="Ağı büyüt" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 2h5v5M7 16H2v-5M16 2l-6 6M2 16l6-6"/></svg></button>
     </div>
+    <div class="rs" id="rs" role="separator" tabindex="0" aria-label="Ağ penceresinin boyutu: sürükle ya da ok tuşları, çift tık sıfırlar"></div>
     <div class="focus" id="focus" hidden><span>Odak: <b id="focusName"></b></span><button type="button" id="bUnfocus">Kapat</button></div>
     <div class="peek" id="peek" hidden></div>
   </div>
@@ -750,7 +765,7 @@ function loop(t){
   U.uT.value = t / 1000;
   if (U.uMP.value < 1) U.uMP.value = Math.min(1, U.uMP.value + dt / 2.4);
   U.uWave.value = RM ? 0 : 1.5 + 2.2 * Math.exp(-(U.uT.value - pulseT) * 2.5);
-  if (!RM && zoom < 1.3 && !dragging && t - lastAct > 2500) U.uSpin.value += dt * .1;
+  if (!RM && S.spin !== false && zoom < 1.3 && !dragging && t - lastAct > 2500) U.uSpin.value += dt * .1;
   if (!dragging && Math.abs(velX) + Math.abs(velY) > 1e-4) { turn(velX, velY); velX *= .93; velY *= .93; }   // bırakınca savrulma
   const kt = 1 - Math.exp(-dt * 2);
   tilt[0] += (TILT[form][0] - tilt[0]) * kt; tilt[1] += (TILT[form][1] - tilt[1]) * kt;
@@ -925,6 +940,33 @@ peekEl.addEventListener('click', e => {
 $('zIn').addEventListener('click', () => { setZoom(zoom * 1.4); lastAct = performance.now(); });
 $('zOut').addEventListener('click', () => { setZoom(zoom / 1.4); lastAct = performance.now(); });
 // Köşedeki düğme: yakınlaşınca çıkan siyah hesap kartlarını aç/kapat (kapalıyken sadece kategori adları kalır)
+// Dönüş düğmesi: ağın kendi kendine dönmesini durdurur/başlatır (elle çevirmek her zaman açık)
+function setSpinBtn(){ const on = S.spin !== false, b = $('zSpin'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Dönüşü durdur' : 'Dönüşü başlat'); }
+$('zSpin').addEventListener('click', () => { S.spin = S.spin === false; save(); setSpinBtn(); if (!S.spin) { velX = velY = 0; } lastAct = 0; });
+// Ağ penceresini büyütme: bilgisayarda sağ kenardan genişlik, telefonda alt kenardan yükseklik. Sağdaki kutular kendiliğinden yeniden dizilir.
+const appEl = document.querySelector('.app'), rsEl = $('rs');
+function applyHubSize(){
+  if (S.hubW) appEl.style.setProperty('--hubw', Math.min(S.hubW, innerWidth - 420) + 'px'); else appEl.style.removeProperty('--hubw');
+  if (S.hubH) hub.style.setProperty('--hubh', Math.min(S.hubH, innerHeight * .85) + 'px'); else hub.style.removeProperty('--hubh');
+}
+{ let st = null, raf = 0, nx = 0, ny = 0;
+  const wide = () => WIDE.matches;
+  rsEl.addEventListener('pointerdown', e => { e.preventDefault(); rsEl.setPointerCapture(e.pointerId); const r = hub.getBoundingClientRect();   // tek okuma: sürükleme başında
+    st = {x:e.clientX, y:e.clientY, w:r.width, h:r.height}; rsEl.classList.add('on'); });
+  rsEl.addEventListener('pointermove', e => { if (!st) return; nx = e.clientX; ny = e.clientY;
+    if (raf) return; raf = requestAnimationFrame(() => { raf = 0;   // karede bir kez yaz: layout thrashing yok
+      if (wide()) S.hubW = Math.round(Math.max(260, Math.min(innerWidth - 420, st.w + nx - st.x)));
+      else S.hubH = Math.round(Math.max(220, Math.min(innerHeight * .85, st.h + ny - st.y)));
+      applyHubSize(); }); });
+  const end = () => { if (!st) return; st = null; rsEl.classList.remove('on'); save(); };
+  rsEl.addEventListener('pointerup', end); rsEl.addEventListener('pointercancel', end);
+  rsEl.addEventListener('dblclick', () => { if (wide()) delete S.hubW; else delete S.hubH; applyHubSize(); save(); });
+  rsEl.addEventListener('keydown', e => { const d = {ArrowRight:40, ArrowDown:40, ArrowLeft:-40, ArrowUp:-40}[e.key]; if (!d) return; e.preventDefault();
+    const r = hub.getBoundingClientRect();
+    if (wide()) S.hubW = Math.round(Math.max(260, Math.min(innerWidth - 420, r.width + d))); else S.hubH = Math.round(Math.max(220, Math.min(innerHeight * .85, r.height + d)));
+    applyHubSize(); save(); });
+  addEventListener('resize', applyHubSize);
+}
 function setCardsBtn(){ const on = S.userCards !== false, b = $('zCards'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Hesap kartlarını gizle' : 'Hesap kartlarını göster'); }
 $('zCards').addEventListener('click', () => { S.userCards = S.userCards === false; save(); setCardsBtn(); toast(S.userCards ? 'Hesap kartları açık' : 'Hesap kartları gizli: yakınlaşınca sadece kategori adları'); });
 $('zForm').addEventListener('click', () => { setForm((form + 1) % 3); lastAct = performance.now(); });
@@ -1449,7 +1491,7 @@ addEventListener('keydown', e => {
 
 // Açılış: önce kayıtlı veri yüklenir, sonra ekran çizilir
 loadState().then(() => {
-setCardsBtn();
+setCardsBtn(); setSpinBtn(); applyHubSize();
 // Service worker: sadece https'te (GitHub Pages) kaydolur
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 setSound();
