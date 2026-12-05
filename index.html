@@ -81,6 +81,17 @@ button,input,select{font:inherit;color:inherit}
 .brand h1{margin:0;font-size:28px;line-height:1}
 .brand p{margin:0;color:var(--mute);font-size:13px}
 .tabs{display:flex;gap:6px}
+/* ışık yoğunluğu kaydırıcısı: beyaz kapsül, maviden kırmızıya renk geçişli oluk, dik beyaz tutamak */
+.dens{position:relative;display:block;flex:none;width:170px;padding:5px;border-radius:999px;background:#f7f7f9;border:1px solid #e3e3e8;box-shadow:0 6px 16px -6px rgba(0,0,0,.35),inset 0 1px 0 #fff;cursor:pointer}
+:root:not([data-ikd=light]) .dens{background:#1d1a24;border-color:#34303f;box-shadow:0 6px 16px -6px #000,inset 0 1px 0 rgba(255,255,255,.06)}
+.dens input{display:block;width:100%;height:28px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+.dens input::-webkit-slider-runnable-track{height:28px;border-radius:999px;background:linear-gradient(90deg,#4c7ed6,#8a6fc0 50%,#d6634a);box-shadow:inset 0 1px 3px rgba(0,0,0,.25)}
+.dens input::-moz-range-track{height:28px;border-radius:999px;background:linear-gradient(90deg,#4c7ed6,#8a6fc0 50%,#d6634a);box-shadow:inset 0 1px 3px rgba(0,0,0,.25)}
+.dens input::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:40px;margin-top:-6px;border-radius:7px;background:linear-gradient(90deg,#fff,#eeeef2);border:0;box-shadow:0 3px 8px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.05)}
+.dens input::-moz-range-thumb{width:13px;height:40px;border-radius:7px;background:linear-gradient(90deg,#fff,#eeeef2);border:0;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.dens input:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:999px}
+.dens .dv{position:absolute;left:16px;top:50%;transform:translateY(-50%);font:500 15px/1 Inter,sans-serif;color:#fff;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.25);transition:opacity .15s}
+.dens.lo .dv{left:auto;right:16px}
 .tabs button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
 .tabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .top .row .btn{min-height:40px}
@@ -90,6 +101,8 @@ button,input,select{font:inherit;color:inherit}
 </style>
 <header class="top">
   <div class="brand"><h1>IKD</h1><p>İnsta Kaydedilen Düzenleyicisi · <span id="sub">0 kayıt</span></p></div>
+  <label class="dens" title="Nöronlardaki ışık noktası sayısı"><span class="dv" id="densV">60%</span>
+    <input type="range" id="dens" min="0" max="100" step="1" value="60" aria-label="Nöronlardaki ışık noktası sayısı"></label>
   <nav class="tabs">
     <button id="tSort" class="on" type="button">Ayıkla</button>
     <button id="tFold" type="button">Klasörler</button>
@@ -460,6 +473,7 @@ function tick(){
 // Her kategori ağda bir iplik demeti. Ayrılan kayıt kendi demetinin ipliğinde altın ışık olur, ayrılmayanlar ortadaki düğümde döner.
 // İplik konumları GPU'da hesaplanır: CPU her karede binlerce noktayı taşımaz.
 const hub = $('hub'), cv = $('cv'), lblsEl = $('lbls'), peekEl = $('peek');
+let cometMat = null;
 let GL = false, renderer, scene, camera, net, U = null, lineMat, dotMat, lines = null, tips = null, beads = null, pend = null, comets = null;
 let zoom = 1, W = 0, H = 0, lastAct = 0, dragging = false, pri = null, visible = true, pulseT = -9;
 let strands = [], catStrands = {}, catRep = {}, catOrder = [], pIdx = new Map(), kItem = [], pendList = [], flying = [], rebuildT = 0;
@@ -534,7 +548,7 @@ function initGL(){
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(45, 1, .1, 1200);
     U = { uT:{value:0}, uSpin:{value:0}, uWave:{value:RM ? 0 : 1.5}, uFrom:{value:1}, uTo:{value:1}, uMP:{value:1},
-      uPR:{value:DPR}, uH:{value:400}, uZ:{value:120}, uZoom:{value:1}, uFocusD:{value:120}, uLineA:{value:.22}, uFocus:{value:-1} };
+      uPR:{value:DPR}, uH:{value:400}, uZ:{value:120}, uZoom:{value:1}, uFocusD:{value:120}, uLineA:{value:.22}, uFocus:{value:-1}, uDensDot:{value:1}, uPulseF:{value:.4}, uDensOn:{value:1} };
     form = S.form != null ? S.form : (hub.clientWidth < hub.clientHeight * 1.2 ? 1 : 0);
     U.uFrom.value = U.uTo.value = form; tilt = [...TILT[form]];
     background();
@@ -548,18 +562,19 @@ function initGL(){
           bool hit = abs(aB.w - uFocus) < .5; float fb = uFocus < 0. ? 1. : (hit ? 2.6 : .025);   // odakta sadece o demet görünür
           vA = uLineA*fb*mix(.07, 1., smoothstep(.04, .55, u)); }`,
       // iplik içinde akan ışık: düğümden uca kayan parlak baş + kısa kuyruk
-      fragmentShader:`uniform float uT; varying vec3 vC; varying float vA; varying float vU; varying float vSd;
+      fragmentShader:`uniform float uT; uniform float uPulseF; varying vec3 vC; varying float vA; varying float vU; varying float vSd;
         void main(){ float sp = .16 + fract(vSd*5.3)*.26; float ph = fract(vU*1.3 - uT*sp + vSd*3.);
-          float on = step(.6, fract(vSd*13.7)); float pl = on*pow(ph, 22.);
+          float on = step(1. - uPulseF, fract(vSd*13.7)); float pl = on*pow(ph, 22.);   // kaydırıcı: kaç iplikte ışık akacağı
           gl_FragColor = vec4(mix(vC, vec3(1.,.9,.7), pl*.8), min(1., vA*(1. + pl*1.5))); }` });
     dotMat = new THREE.ShaderMaterial({ uniforms:U, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
       vertexShader:`attribute vec4 aA; attribute vec4 aB; attribute float aT; attribute vec3 aC; attribute float aSize; attribute float aAl; attribute float aSw; attribute float aEr; attribute float aBorn;
-        uniform float uPR; uniform float uH; uniform float uZ; uniform float uZoom; uniform float uFocusD; uniform float uFocus; varying vec3 vC; varying float vA; varying float vBl; ${STRAND}
+        uniform float uPR; uniform float uH; uniform float uZ; uniform float uZoom; uniform float uFocusD; uniform float uFocus; uniform float uDensDot; uniform float uDensOn; varying vec3 vC; varying float vA; varying float vBl; ${STRAND}
         void main(){ vec3 p = strandPos(aT, aA, aB, aSw*uT, aEr); vec4 mv = modelViewMatrix*vec4(p,1.);
           float bl = clamp(abs(-mv.z - uFocusD)/(uZ*.45), 0., 1.); float age = uT - aBorn; float fl = (age >= 0. && age < 1.4) ? 1. - age/1.4 : 0.;
           float tw = .85 + .25*sin(uT*2.3 + aB.z*40. + aT*30.);
           gl_PointSize = aSize*tw*(1. + fl*3.)*uPR*(uH/800.)*(uZ*.72/-mv.z)*uZoom*(1. + bl*1.2); gl_Position = projectionMatrix*mv;
           bool hit = abs(aB.w - uFocus) < .5; float fb = uFocus < 0. ? 1. : (hit ? 1.5 : .05);
+          float rr = fract(sin(aB.z*91.7 + aT*317.3 + aSize*13.1)*43758.5453); fb *= uDensOn < .5 ? 1. : step(rr, uDensDot);   // kaydırıcı: noktaların ne kadarı görünsün
           vC = aC + fl*.7; vA = aAl*fb/(1. + bl*1.6); vBl = bl; }`,
       fragmentShader:`varying vec3 vC; varying float vA; varying float vBl;
         void main(){ if (vA < .01) discard; float r = length(gl_PointCoord - .5); if (r > .5) discard; float halo = pow(1. - r*2., 2.2 - vBl); float core = smoothstep(.18, .0, r)*(1. - vBl*.8);
@@ -611,12 +626,12 @@ function netCats(){
   Object.keys(m).forEach(id => { if (id !== '__none' && cat(id) && !ids.includes(id)) ids.push(id); });
   return ids.map(id => ({c:cat(id), n:m[id] || 0}));
 }
-function dots(n){
+function dots(n, mat){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   [['aA',4],['aB',4],['aT',1],['aC',3],['aSize',1],['aAl',1],['aSw',1],['aEr',1],['aBorn',1]].forEach(([k, s]) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(Math.max(1, n) * s), s)));
   g.attributes.aBorn.array.fill(-99);
-  const P = new THREE.Points(g, dotMat); P.frustumCulled = false; net.add(P); return P;
+  const P = new THREE.Points(g, mat || dotMat); P.frustumCulled = false; net.add(P); return P;
 }
 const setDot = (P, i, s, t, c, size, al) => { const A = P.geometry.attributes; A.aA.array.set(s.a, i * 4); A.aB.array.set(s.b, i * 4); A.aT.array[i] = t; A.aC.array.set(c, i * 3); A.aSize.array[i] = size; A.aAl.array[i] = al; };
 const dirty = P => { for (const k in P.geometry.attributes) P.geometry.attributes[k].needsUpdate = true; };
@@ -673,7 +688,8 @@ function buildSphere(){
   if (strands.length) for (let i = 0; i < NPEND; i++) { const s = strands[Math.floor(rnd() * strands.length)]; setDot(pend, i, s, .5 + (rnd() - .5) * .09, GOLD[i % 2], 2.5 + rnd() * 3.5, 0);
     pend.geometry.attributes.aSw.array[i] = (.3 + rnd() * .9) * (rnd() < .5 ? 1 : -1); pend.geometry.attributes.aEr.array[i] = .6 + Math.pow(rnd(), .6) * 4.5; }
   dirty(pend);
-  comets = dots(MAXC * TRAIL);
+  if (!cometMat) { cometMat = dotMat.clone(); cometMat.uniforms = Object.assign({}, U, {uDensOn:{value:0}}); }   // uçan kayıt her zaman görünür
+  comets = dots(MAXC * TRAIL, cometMat);
   setFocus(focusId); layout(); resize();
 }
 // Ağın renkleri: prototipteki tayf (camgöbeği → mavi → mor → pembe → turuncu → yeşil), kategori sayısına göre aradan örneklenir
@@ -975,6 +991,15 @@ function applyHubSize(){
     applyHubSize(); save(); });
   addEventListener('resize', applyHubSize);
 }
+// Işık yoğunluğu: 0 = sadece iplikler, 60 = varsayılan, 100 = bütün noktalar ve her iplikte akan ışık
+function applyDens(){
+  const v = S.dens == null ? 60 : S.dens, el = $('dens');
+  el.value = v; $('densV').textContent = v + '%';
+  el.parentElement.classList.toggle('lo', v < 28);   // tutamak yazının üstüne gelince yazı sağa geçer
+  if (U) { U.uDensDot.value = Math.min(1, v / 60); U.uPulseF.value = Math.min(1, .4 * v / 60); }
+}
+$('dens').addEventListener('input', e => { S.dens = +e.target.value; applyDens(); });
+$('dens').addEventListener('change', save);
 function setCardsBtn(){ const on = S.userCards !== false, b = $('zCards'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Hesap kartlarını gizle' : 'Hesap kartlarını göster'); }
 $('zCards').addEventListener('click', () => { S.userCards = S.userCards === false; save(); setCardsBtn(); toast(S.userCards ? 'Hesap kartları açık' : 'Hesap kartları gizli: yakınlaşınca sadece kategori adları'); });
 $('zForm').addEventListener('click', () => { setForm((form + 1) % 3); lastAct = performance.now(); });
@@ -1506,7 +1531,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 setSound();
 applyTheme(S.theme !== 'light');
 fillParents();
-initGL();
+initGL(); applyDens();
 setGLTheme(S.theme === 'light');
 renderChips(); renderTally(); renderCard();
 // Android "Paylaş" menüsünden gelen link (PWA share_target için hazır)
