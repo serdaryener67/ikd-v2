@@ -1,6 +1,6 @@
 // IKD service worker
 // ÖNEMLİ: index.html veya başka bir dosyayı her güncellediğinde CACHE_NAME'i bir artır (v1 → v2 → v3 ...)
-const CACHE_NAME = 'ikd-v2-3';   // V2 kendi önbelleği: her güncellemede sondaki sayıyı artır (ikd-v2-1 → ikd-v2-2 ...)
+const CACHE_NAME = 'ikd-v2-4';   // V2 kendi önbelleği: her güncellemede sondaki sayıyı artır (ikd-v2-1 → ikd-v2-2 ...)
 const PREFIX = 'ikd-v2-';        // sadece V2'nin eski önbellekleri silinir, V1'inkine dokunulmaz
 
 const CORE = [
